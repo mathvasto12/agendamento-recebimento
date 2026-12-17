@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f3d3e">
+<meta name="robots" content="noindex">
+<title>Meu agendamento</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="pub">
+  <header class="pub-head"><div class="cd" id="cdName">Centro de Distribuição</div><h1>Meu agendamento</h1></header>
+  <main class="pub-body" id="body"><p class="muted">Carregando…</p></main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+(async () => {
+  const token = location.pathname.split('/').pop();
+  try {
+    const { receipt: r, cd_name } = await api('/api/public/bookings/' + encodeURIComponent(token));
+    $('#cdName').textContent = cd_name;
+    const url = location.href.split('#')[0];
+    const statusMsg = {
+      'Agendado': 'Seu horário está reservado.', 'Chegou ao CD': 'Chegada registrada. Aguarde a liberação da doca.',
+      'Em recebimento': 'Descarga em andamento.', 'Concluído': 'Recebimento concluído.',
+      'Cancelado': 'Este agendamento foi cancelado. Faça um novo agendamento se necessário.', 'Não compareceu': 'Registrado como não comparecimento.',
+    }[r.status];
+    $('#body').innerHTML = `
+      <div class="alert ${r.status === 'Cancelado' || r.status === 'Não compareceu' ? 'alert-err' : 'alert-ok'}"><span class="badge ${statusClass(r.status)}">${esc(r.status)}</span> ${statusMsg}</div>
+      <div class="receipt">
+        <small class="muted">PROTOCOLO</small><div class="proto mono">${esc(r.protocol)}</div>
+        <div class="big"><div><small>Data</small><b>${fmtDate(r.date)}</b></div><div><small>Horário</small><b>${r.start}–${r.end}</b></div><div><small>Doca</small><b>${String(r.dock_number).padStart(2, '0')}</b></div></div>
+        <dl><dt>Dia</dt><dd>${WD_LONG[ymdParts(r.date).wd]}</dd><dt>Empresa</dt><dd>${esc(r.company)}</dd><dt>Motorista</dt><dd>${esc(r.driver_name)}</dd>
+        <dt>Placa</dt><dd>${fmtPlate(r.plate)}${r.trailer_plate ? ' · Carreta ' + fmtPlate(r.trailer_plate) : ''}</dd>
+        <dt>Notas fiscais</dt><dd>${esc(r.invoices.join(', '))}</dd><dt>Volume</dt><dd>${fmtNum(r.volume_qty)} ${esc(r.volume_unit)}</dd></dl>
+      </div>
+      <div class="actions no-print">
+        <button class="btn btn-pri btn-lg" id="dl">Baixar comprovante (imagem)</button>
+        <button class="btn btn-lg" id="cp">Copiar comprovante</button>
+        <button class="btn btn-lg" onclick="location.reload()">Atualizar status</button>
+        <a class="btn-link" href="/agendar">Fazer novo agendamento</a>
+      </div>`;
+    $('#cp').onclick = async () => toast(await copyText(receiptText(r, cd_name, url)) ? 'Comprovante copiado.' : 'Não foi possível copiar.');
+    $('#dl').onclick = async () => downloadBlob(await receiptPng(r, cd_name, url), `comprovante-${r.protocol}.png`);
+  } catch (e) {
+    $('#body').innerHTML = `<div class="alert alert-err">${esc(e.message)}</div><a class="btn" href="/agendar">Ir para o agendamento</a>`;
+  }
+})();
+</script>
+</body>
+</html>

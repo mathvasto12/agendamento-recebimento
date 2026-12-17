@@ -1,0 +1,30 @@
+# Teste de navegador do registro de discrepância. Requer servidor em :3300 com "npm run demo".
+from playwright.sync_api import sync_playwright
+BASE="http://localhost:3300"; OUT="/tmp/ui5"; errs=[]
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path="/usr/bin/google-chrome",args=["--no-sandbox"])
+    for name,vp,mob in [("desk",{"width":1500,"height":950},False),("cel",{"width":390,"height":844},True)]:
+        c=b.new_context(viewport=vp,is_mobile=mob,has_touch=mob,device_scale_factor=2 if mob else 1); pg=c.new_page()
+        pg.on("pageerror",lambda e: errs.append(name+": "+str(e)+" | "+(e.stack or "")[:400]))
+        pg.goto(BASE+"/painel"); pg.fill("[name=username]","operador"); pg.fill("[name=password]","operador123"); pg.click("#lf button")
+        pg.click("nav button[data-tab=discrepancias]"); pg.wait_for_selector("tr[data-did]")
+        pg.screenshot(path=f"{OUT}/{name}_1_lista.png", full_page=not mob)
+        pg.click("#dnew"); pg.wait_for_selector("#dok")
+        pg.click("#dok"); pg.wait_for_selector(".err-msg")
+        assert any("nome" in t.lower() for t in pg.locator(".err-msg").all_inner_texts())
+        pg.fill("[name=supplier]","Alimentos Bom Grão (fictícia)"); pg.fill("[name=invoice]","554433"); pg.fill("[name=order_number]","PC-7788")
+        pg.fill("[name=volume_qty]","12"); pg.select_option("[name=volume_unit]","Paletes"); pg.fill("[name=invoice_total]","18.750,40")
+        r=pg.locator(".ditem").nth(0)
+        r.locator("[name=item_received]").fill("ARROZ TIPO 1 5KG"); r.locator("[name=item_invoice]").fill("ARROZ TIPO 1 5KG"); r.locator("[name=qty_received]").fill("36"); r.locator("[name=qty_invoice]").fill("40")
+        pg.click("#dadd"); r=pg.locator(".ditem").nth(1)
+        r.locator("[name=item_received]").fill("ACUCAR CRISTAL 1KG"); r.locator("[name=item_invoice]").fill("ACUCAR REFINADO 1KG"); r.locator("[name=qty_received]").fill("50"); r.locator("[name=qty_invoice]").fill("48")
+        assert "Falta" in pg.locator(".ditem").nth(0).inner_text() and "Item divergente" in pg.locator(".ditem").nth(1).inner_text() and "Sobra" in pg.locator(".ditem").nth(1).inner_text()
+        pg.fill("[name=reported_by]","Paulo Conferente")
+        pg.screenshot(path=f"{OUT}/{name}_2_form.png", full_page=True)
+        pg.click("#dok"); pg.wait_for_selector("#dst")
+        pg.screenshot(path=f"{OUT}/{name}_3_detalhe.png", full_page=True)
+        assert "18.750,40" in pg.locator(".modal").inner_text().replace("\xa0"," ")
+        pg.select_option("[name=status]","Tratada"); pg.fill("[name=note]","Fornecedor emitirá NF complementar."); pg.click("#dst"); pg.wait_for_function("document.querySelector('.modal .dh .badge').textContent==='Tratada'")
+        c.close()
+    b.close()
+print("ERROS JS:", errs or "nenhum"); print("OK")
